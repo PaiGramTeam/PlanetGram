@@ -93,7 +93,7 @@ class Post(Plugin.Conversation):
     )
 
     def __init__(self, redis: RedisDB, group_service: GroupService):
-        self.gids = [2]
+        self.gids = [10]
         self.ffmpeg_enable = False
         self.cache_dir = cache_dir
         self.cache = redis.client

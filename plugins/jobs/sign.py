@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 from core.plugin import Plugin, job
 from modules.errorpush import SentryClient
-from plugins.genshin.sign import SignSystem
+from plugins.planet.sign import SignSystem
 from plugins.tools.sign import SignJobType
 from utils.log import logger
 

@@ -1,13 +1,8 @@
-import asyncio
 import collections.abc
 from contextlib import asynccontextmanager
-from datetime import datetime, time, timedelta
-import random
 from typing import Any, Optional
-from typing import TYPE_CHECKING, Union
 
-from pydantic import ValidationError
-from simnet import GenshinClient, Region, Game
+from simnet import PlanetClient, Region, Game
 from simnet.errors import (
     BadRequest as SimnetBadRequest,
     CookieException,
@@ -15,206 +10,27 @@ from simnet.errors import (
     NeedChallenge,
     NetworkError,
 )
-from simnet.models.genshin.calculator import CalculatorCharacterDetails
-from simnet.models.genshin.chronicle.characters import Character
 from simnet.utils.player import recognize_region
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm.exc import StaleDataError
-from sqlmodel import (
-    BigInteger,
-    Column,
-    DateTime,
-    Field,
-    Index,
-    Integer,
-    SQLModel,
-    String,
-    delete,
-    func,
-    select,
-)
-from sqlmodel.ext.asyncio.session import AsyncSession
-from telegram.ext import ContextTypes
 
 from core.basemodel import RegionEnum
-from core.dependence.database import Database
-from core.dependence.redisdb import RedisDB
 from core.error import ServiceNotFoundError
-from core.plugin import Plugin, job
+from core.plugin import Plugin
 from core.services.cookies.services import CookiesService, PublicCookiesService
 from core.services.devices import DevicesService
 from core.services.players.services import PlayersService
 from core.services.users.services import UserService
 from gram_core.services.cookies.models import CookiesStatusEnum
-from modules.errorpush import SentryClient
 from utils.log import logger
-
-if TYPE_CHECKING:
-    from sqlalchemy import Table
 
 __all__ = (
     "GenshinHelper",
     "PlayerNotFoundError",
     "CookiesNotFoundError",
     "CookiesUpdateRequestError",
-    "CharacterDetails",
 )
 
-GAME = Game.GENSHIN
-
-
-class CharacterDetailsSQLModel(SQLModel, table=True):
-    __tablename__ = "character_details"
-    __table_args__ = (
-        Index("index_player_character", "player_id", "character_id", unique=True),
-        dict(mysql_charset="utf8mb4", mysql_collate="utf8mb4_general_ci"),
-    )
-    id: Optional[int] = Field(default=None, sa_column=Column(Integer, primary_key=True, autoincrement=True))
-    player_id: int = Field(sa_column=Column(BigInteger()))
-    character_id: int = Field(sa_column=Column(BigInteger()))
-    data: Optional[str] = Field(sa_column=Column(String(length=4096)))
-    time_updated: Optional[datetime] = Field(sa_column=Column(DateTime, onupdate=func.now()))  # pylint: disable=E1102
-
-
-class CharacterDetails(Plugin):
-    def __init__(
-        self,
-        database: Database,
-        redis: RedisDB,
-    ) -> None:
-        self.database = database
-        self.redis = redis.client
-        self.expire = 60 * 60
-
-    async def initialize(self) -> None:
-        def fetch_and_update_objects(connection):
-            if not self.database.engine.dialect.has_table(connection, table_name="character_details"):
-                logger.info("正在创建角色详细信息表")
-                table: "Table" = SQLModel.metadata.tables["character_details"]
-                table.create(connection)
-                logger.success("创建角色详细信息表成功")
-
-        async with self.database.engine.begin() as conn:
-            await conn.run_sync(fetch_and_update_objects)
-
-    @job.run_daily(time=time(hour=12, minute=0), name="DeleteOldCharacterDetailsJob")
-    @SentryClient.monitor(monitor_slug="DeleteOldCharacterDetailsJob")
-    async def del_old_data_job(self, _: "ContextTypes.DEFAULT_TYPE"):
-        await self.del_old_data(timedelta(days=7))
-
-    async def del_old_data(self, expiration_time: timedelta):
-        expire_time = datetime.now() - expiration_time
-        statement = delete(CharacterDetailsSQLModel).where(CharacterDetailsSQLModel.time_updated <= expire_time)
-        async with AsyncSession(self.database.engine) as session:
-            await session.execute(statement)
-
-    @staticmethod
-    def get_qname(uid: int, character: int):
-        return f"plugin:character_details:{uid}:{character}"
-
-    async def get_character_details_for_redis(
-        self,
-        uid: int,
-        character_id: int,
-    ) -> Optional["CalculatorCharacterDetails"]:
-        name = self.get_qname(uid, character_id)
-        data = await self.redis.get(name)
-        if data is None:
-            return None
-        json_data = str(data, encoding="utf-8")
-        return CalculatorCharacterDetails.parse_raw(json_data)
-
-    async def set_character_details(self, player_id: int, character_id: int, data: str):
-        randint = random.randint(1, 30)  # nosec
-        await self.redis.set(
-            self.get_qname(player_id, character_id), data, ex=self.expire + randint * 60
-        )  # 使用随机数防止缓存雪崩
-        async with AsyncSession(self.database.engine) as session:
-            statement = (
-                select(CharacterDetailsSQLModel)
-                .where(CharacterDetailsSQLModel.player_id == player_id)
-                .where(CharacterDetailsSQLModel.character_id == character_id)
-            )
-            results = await session.exec(statement)
-            sql_data = results.first()
-        if sql_data is None:
-            sql_data = CharacterDetailsSQLModel(
-                player_id=player_id, character_id=character_id, data=data, time_updated=datetime.now()
-            )
-            async with AsyncSession(self.database.engine) as session:
-                session.add(sql_data)
-                await session.commit()
-        else:
-            sql_data.data = data
-            sql_data.time_updated = datetime.now()
-            async with AsyncSession(self.database.engine) as session:
-                session.add(sql_data)
-                await session.commit()
-
-    async def set_character_details_task(self, player_id: int, character_id: int, data: str):
-        try:
-            await self.set_character_details(player_id, character_id, data)
-        except SQLAlchemyError as exc:
-            logger.error("写入到数据库失败 code[%s]", exc.code)
-            logger.debug("写入到数据库失败", exc_info=exc)
-        except Exception as exc:
-            logger.error("set_character_details 执行失败", exc_info=exc)
-
-    async def get_character_details_for_mysql(
-        self,
-        uid: int,
-        character_id: int,
-    ) -> Optional["CalculatorCharacterDetails"]:
-        async with AsyncSession(self.database.engine) as session:
-            statement = (
-                select(CharacterDetailsSQLModel)
-                .where(CharacterDetailsSQLModel.player_id == uid)
-                .where(CharacterDetailsSQLModel.character_id == character_id)
-            )
-            results = await session.exec(statement)
-            data = results.first()
-            if data is not None:
-                try:
-                    return CalculatorCharacterDetails.parse_raw(data.data)
-                except ValidationError as exc:
-                    logger.error("解析数据出现异常 ValidationError", exc_info=exc)
-                    await session.delete(data)
-                    await session.commit()
-                except ValueError as exc:
-                    logger.error("解析数据出现异常 ValueError", exc_info=exc)
-                    await session.delete(data)
-                    await session.commit()
-        return None
-
-    async def get_character_details(
-        self, client: "GenshinClient", character: "Union[int,Character]"
-    ) -> Optional["CalculatorCharacterDetails"]:
-        """缓存 character_details 并定时对其进行数据存储 当遇到 Too Many Requests 可以获取以前的数据"""
-        uid = client.player_id
-        if isinstance(character, Character):
-            character_id = character.id
-        else:
-            character_id = character
-        if uid is not None:
-            detail = await self.get_character_details_for_redis(uid, character_id)
-            if detail is not None:
-                return detail
-            try:
-                detail = await client.get_character_details(character_id)
-            except SimnetBadRequest as exc:
-                if "Too Many Requests" in exc.message:
-                    return await self.get_character_details_for_mysql(uid, character_id)
-                raise exc
-            asyncio.create_task(self.set_character_details(uid, character_id, detail.json(by_alias=True)))
-            return detail
-        try:
-            return await client.get_character_details(character_id)
-        except SimnetBadRequest as exc:
-            if "Too Many Requests" in exc.message:
-                logger.warning("Too Many Requests")
-            else:
-                raise exc
-        return None
+GAME = Game.PLANET
 
 
 class PlayerNotFoundError(Exception):
@@ -255,7 +71,7 @@ class GenshinHelper(Plugin):
     @asynccontextmanager
     async def genshin(  # skipcq: PY-R1000 #
         self, user_id: int, region: Optional[RegionEnum] = None, player_id: int = None, offset: int = 0
-    ) -> collections.abc.AsyncGenerator[GenshinClient]:
+    ) -> collections.abc.AsyncGenerator[PlanetClient]:
         player = await self.players_service.get_player(user_id, region, player_id, offset)
         if player is None:
             raise PlayerNotFoundError(user_id)
@@ -292,7 +108,7 @@ class GenshinHelper(Plugin):
             except Exception as __exc:
                 logger.error("用户 user_id[%s] 更新 Cookies 失败", cookie_model.user_id, exc_info=__exc)
 
-        async with GenshinClient(
+        async with PlanetClient(
             cookies,
             region=region,
             account_id=player.account_id,
@@ -357,7 +173,7 @@ class GenshinHelper(Plugin):
 
     async def get_genshin_client(
         self, user_id: int, region: Optional[RegionEnum] = None, player_id: int = None, offset: int = 0
-    ) -> GenshinClient:
+    ) -> PlanetClient:
         player = await self.players_service.get_player(user_id, region, player_id, offset)
         if player is None:
             raise PlayerNotFoundError(user_id)
@@ -383,7 +199,7 @@ class GenshinHelper(Plugin):
             device_id = devices.device_id
             device_fp = devices.device_fp
 
-        return GenshinClient(
+        return PlanetClient(
             cookies,
             region=region,
             account_id=player.account_id,
@@ -396,7 +212,7 @@ class GenshinHelper(Plugin):
     @asynccontextmanager
     async def public_genshin(
         self, user_id: int, region: Optional[RegionEnum] = None, uid: Optional[int] = None
-    ) -> GenshinClient:
+    ) -> PlanetClient:
         if not (region or uid):
             player = await self.players_service.get_player(user_id, region)
             if player:
@@ -419,7 +235,7 @@ class GenshinHelper(Plugin):
             device_id = devices.device_id
             device_fp = devices.device_fp
 
-        async with GenshinClient(
+        async with PlanetClient(
             cookies.data,
             region=region,
             player_id=uid,
@@ -441,7 +257,7 @@ class GenshinHelper(Plugin):
         region: Optional[RegionEnum] = None,
         uid: Optional[int] = None,
         offset: int = 0,
-    ) -> GenshinClient:
+    ) -> PlanetClient:
         if uid:
             simnet_region = recognize_region(uid, GAME)
             if simnet_region == Region.CHINESE:

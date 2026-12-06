@@ -3,7 +3,7 @@ from datetime import datetime
 from http.cookies import SimpleCookie, CookieError
 from typing import Dict, Optional, List, TYPE_CHECKING
 
-from simnet import GenshinClient, Game, Region
+from simnet import PlanetClient, Game, Region
 from simnet.errors import DataNotPublic, InvalidCookies, BadRequest as SimnetBadRequest
 from simnet.models.lab.record import Account
 from telegram import ReplyKeyboardMarkup, ReplyKeyboardRemove, TelegramObject
@@ -257,7 +257,7 @@ class AccountCookiesPlugin(Plugin.Conversation):
             logger.error("用户 %s[%s] region 异常", user.full_name, user.id)
             await message.reply_text("数据错误", reply_markup=ReplyKeyboardRemove())
             return await self.quit_conversation(update, context)
-        async with GenshinClient(cookies=cookies.to_dict(), region=region) as client:
+        async with PlanetClient(cookies=cookies.to_dict(), region=region) as client:
             text = ""
             if not cookies.stoken:
                 text += "检测到缺少 stoken，请尝试添加 stoken 后重新绑定。\n"
@@ -291,7 +291,7 @@ class AccountCookiesPlugin(Plugin.Conversation):
                 raise e
             try:
                 account_cookies_plugin_data.account_id = client.account_id
-                genshin_accounts = await client.get_genshin_accounts()
+                genshin_accounts = await client.get_planet_accounts()
             except DataNotPublic:
                 logger.info("用户 %s[%s] 账号疑似被注销", user.full_name, user.id)
                 await message.reply_text("账号疑似被注销，请检查账号状态", reply_markup=ReplyKeyboardRemove())

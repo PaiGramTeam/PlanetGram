@@ -1,7 +1,7 @@
 [project]
-name = "PaiGram"
+name = "PlanetGram"
 version = "0.4.0"
-description = "Telegarm robot, query the official genshin information."
+description = "Telegarm robot, query the official planet information."
 authors = [
     {name = "洛水居室"},
     {name = "zhxy-CN"},

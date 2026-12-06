@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Title</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <link type="text/css" href="../../styles/public.css" rel="stylesheet" />
+    <link type="text/css" href="./stats.css" rel="stylesheet" />
+  </head>
+  <body>
+    {% macro star() %}
+    <img src="./icon/star.svg" alt="" />
+    {% endmacro %}
+    {% set codex_icons = {1: "animal", 2: "plant", 3: "food", 4: "furniture", 5: "clothing", 6: "material"} %}
+    {% set card_background = stats.background.current.url | default('', true) %}
+    {% set progress = stats.codex.total_progress %}
+    {% set percent = progress.percent | float %}
+    {% set npc_list = stats.npc_list | default([], true) %}
+    <div class="container">
+      <section class="profile{% if card_background %} has-background{% endif %}"
+        {%- if card_background %} style="background-image: linear-gradient(180deg, rgba(248, 220, 138, 0.82) 0%, rgba(244, 201, 95, 0.88) 100%), url('{{ card_background }}')"{% endif %}>
+        <div class="panel profile-main">
+          <div class="avatar">
+            {% if info.avatar %}
+            <img src="{{ info.avatar }}" alt="" />
+            {% else %}
+            {{ info.nickname[:1] }}
+            {% endif %}
+          </div>
+          <div>
+            <div class="nickname-row">
+              <span class="nickname">{{ info.nickname }}</span>
+              <span class="status{% if info.is_online %} online{% endif %}"></span>
+            </div>
+            <div class="uid">UID: {{ uid }}</div>
+          </div>
+          <img class="profile-deco" src="./icon/planet.svg" alt="" />
+        </div>
+        <div class="panel profile-galaxy">
+          <span class="galaxy-chip">
+            <img src="./icon/galaxy.svg" alt="" />
+            {{ info.galaxy_name }}星系
+          </span>
+          <span class="main-land">{{ info.main_land_name }}星</span>
+          <img class="galaxy-star" src="./icon/star.svg" alt="" />
+        </div>
+        <div class="panel profile-stats">
+          <div class="stat">
+            <div class="stat-label">已入住</div>
+            <div class="stat-value">{{ info.cumulative_login_days | int }}<small>天</small></div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">露卡树</div>
+            <div class="stat-value">{{ info.planet_tree_level | int }}<small>级</small></div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">房屋评分</div>
+            <div class="stat-value">–</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="section-title">{{ star() }}入住友邻</div>
+      {% if npc_list %}
+      <div class="neighbors">
+        {% for npc in npc_list %}
+        {% set npc_avatar = npc.avatar | default('', true) or npc.icon | default('', true) %}
+        {% set npc_name = npc.name | default('', true) or npc.nickname | default('', true) %}
+        <div class="neighbor">
+          <div class="neighbor-avatar">
+            {% if npc_avatar %}
+            <img src="{{ npc_avatar }}" alt="" />
+            {% else %}
+            {{ npc_name[:1] }}
+            {% endif %}
+          </div>
+          <div class="neighbor-name">{{ npc_name }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty">暂无入住友邻</div>
+      {% endif %}
+
+      <div class="section-title">{{ star() }}万象收藏</div>
+      <div class="collection">
+        <div class="ring">
+          <svg viewBox="0 0 120 120">
+            <circle class="ring-track" cx="60" cy="60" r="50" />
+            <circle class="ring-value" cx="60" cy="60" r="50" stroke-dasharray="314.16"
+              stroke-dashoffset="{{ (314.16 * (1 - percent / 100)) | round(2) }}" transform="rotate(-90 60 60)" />
+          </svg>
+          <div class="ring-marker" style="transform: rotate({{ (percent * 3.6) | round(2) }}deg)"><span></span></div>
+          <div class="ring-text">
+            <div class="ring-percent">{{ '%.1f' | format(percent) }}%</div>
+            <div class="ring-label">收藏度</div>
+          </div>
+        </div>
+        <div class="collection-info">
+          <div class="pill">
+            <span class="pill-label">已收集</span>
+            <span class="pill-value">{{ '{:,}'.format(progress.cur | int) }}<i>/ {{ '{:,}'.format(progress.total | int) }}</i></span>
+          </div>
+          <div class="pill">
+            <span class="pill-label">万象收藏值</span>
+            <span class="pill-value">{{ '{:,}'.format(stats.codex.codex_score | int) }}</span>
+          </div>
+          <div class="hint">*继续探索星海，解锁更多万象收藏吧~</div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="codex-grid">
+        {% for item in stats.codex.list %}
+        <div class="codex-card">
+          <div class="codex-icon">
+            {% if item.icon %}
+            <img src="{{ item.icon }}" alt="" />
+            {% elif codex_icons.get(item.codex_type) %}
+            <img src="./icon/codex-{{ codex_icons.get(item.codex_type) }}.svg" alt="" />
+            {% else %}
+            {{ item.name[:1] }}
+            {% endif %}
+          </div>
+          <div>
+            <div class="codex-name">{{ item.name }}</div>
+            <div class="codex-count"><b>{{ item.cur | int }}</b>/ {{ item.total | int }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="about">所有数据会有一小时延迟 以游戏内为准 此处仅供参考 & Generated By PlanetGram</div>
+    </div>
+  </body>
+</html>

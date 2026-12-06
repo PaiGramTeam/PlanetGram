@@ -7,7 +7,7 @@ from typing import Optional, Tuple, List, TYPE_CHECKING
 
 from httpx import TimeoutException
 from simnet.errors import BadRequest as SimnetBadRequest, AlreadyClaimed, InvalidCookies, TimedOut as SimnetTimedOut
-from simnet.utils.player import recognize_genshin_server
+from simnet.utils.player import recognize_planet_server
 from sqlalchemy.orm.exc import StaleDataError
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
@@ -25,7 +25,7 @@ from plugins.tools.recognize import RecognizeSystem
 from utils.log import logger
 
 if TYPE_CHECKING:
-    from simnet import GenshinClient
+    from simnet import PlanetClient
     from telegram.ext import ContextTypes
 
 
@@ -103,7 +103,7 @@ class SignSystem(Plugin):
 
     @staticmethod
     async def sign_with_recognize(
-        client: "GenshinClient",
+        client: "PlanetClient",
         use_recognize: bool = True,
         _challenge: str = None,
         _validate: str = None,
@@ -134,7 +134,7 @@ class SignSystem(Plugin):
 
     async def start_sign(
         self,
-        client: "GenshinClient",
+        client: "PlanetClient",
         challenge: Optional[str] = None,
         validate: Optional[str] = None,
         is_sleep: bool = False,
@@ -142,7 +142,7 @@ class SignSystem(Plugin):
         title: Optional[str] = "签到结果",
     ) -> str:
         if is_sleep:
-            if recognize_genshin_server(client.player_id) in ("cn_gf01", "cn_qd01"):
+            if recognize_planet_server(client.player_id) in ("prod_gf_cn", "cn_qd01"):
                 await asyncio.sleep(random.randint(5, 15))  # nosec
             else:
                 await asyncio.sleep(random.randint(0, 3))  # nosec
@@ -195,7 +195,7 @@ class SignSystem(Plugin):
                 logger.warning("UID[%s] 已经签到", client.player_id)
                 if is_raise:
                     raise error
-                result = "今天旅行者已经签到过了~"
+                result = "今天种星人已经签到过了~"
             except SimnetBadRequest as error:
                 logger.warning("UID %s 签到失败，API返回信息为 %s", client.player_id, str(error))
                 if is_raise:
@@ -205,7 +205,7 @@ class SignSystem(Plugin):
                 result = "OK"
         else:
             logger.info("UID[%s] 已经签到", client.player_id)
-            result = "今天旅行者已经签到过了~"
+            result = "今天种星人已经签到过了~"
         logger.info("UID[%s] 签到结果 %s", client.player_id, result)
         reward = rewards[daily_reward_info.claimed_rewards - (1 if daily_reward_info.signed_in else 0)]
         today = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
@@ -254,7 +254,7 @@ class SignSystem(Plugin):
                 text = "自动签到执行失败，Cookie无效"
                 sign_db.status = TaskStatusEnum.INVALID_COOKIES
             except AlreadyClaimed:
-                text = "今天旅行者已经签到过了~"
+                text = "今天种星人已经签到过了~"
                 sign_db.status = TaskStatusEnum.ALREADY_CLAIMED
             except SimnetBadRequest as exc:
                 text = f"自动签到执行失败，API返回信息为 {str(exc)}"

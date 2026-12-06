@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional, TYPE_CHECKING
 
-from simnet import GenshinClient, Region
+from simnet import PlanetClient, Region
 from simnet.errors import (
     InvalidCookies,
     BadRequest as SimnetBadRequest,
@@ -169,9 +169,9 @@ class BindAccountPlugin(Plugin.Conversation):
             )
             return await self.quit_conversation(update, context)
         if region == RegionEnum.HYPERION:
-            client = GenshinClient(cookies=cookies.data, region=Region.CHINESE)
+            client = PlanetClient(cookies=cookies.data, region=Region.CHINESE)
         elif region == RegionEnum.HOYOLAB:
-            client = GenshinClient(cookies=cookies.data, region=Region.OVERSEAS, lang="zh-cn")
+            client = PlanetClient(cookies=cookies.data, region=Region.OVERSEAS, lang="zh-cn")
         else:
             return await self.quit_conversation(update, context)
         try:
