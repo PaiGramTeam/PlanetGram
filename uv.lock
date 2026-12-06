@@ -2679,7 +2679,7 @@ wheels = [
 [[package]]
 name = "simnet"
 version = "0.3.0"
-source = { git = "https://github.com/PaiGramTeam/SIMNet#f5b77f3b93c6a9ce45cf30d3da5b70dbef73b7d0" }
+source = { git = "https://github.com/PaiGramTeam/SIMNet#c7edec449954d703e852d3a4e5a141e9f66497b4" }
 dependencies = [
     { name = "httpx2" },
     { name = "pydantic" },

@@ -67,8 +67,8 @@
       {% if npc_list %}
       <div class="neighbors">
         {% for npc in npc_list %}
-        {% set npc_avatar = npc.avatar | default('', true) or npc.icon | default('', true) %}
-        {% set npc_name = npc.name | default('', true) or npc.nickname | default('', true) %}
+        {% set npc_avatar = npc.icon | default('', true) %}
+        {% set npc_name = npc.name_mi18n | default('', true) %}
         <div class="neighbor">
           <div class="neighbor-avatar">
             {% if npc_avatar %}
