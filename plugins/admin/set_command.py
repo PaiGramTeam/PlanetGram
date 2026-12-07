@@ -20,6 +20,8 @@ class SetCommandPlugin(Plugin):
         logger.info("用户 %s[%s] 发出 set_command 命令", user.full_name, user.id)
         user_command = [
             BotCommand("cancel", "取消操作（解决一切玄学问题）"),
+            # gacha_log 相关
+            BotCommand("action_log_import", "导入登录记录"),
             # Cookie 查询类
             BotCommand("sign", "米游社每日签到"),
             # 其他
@@ -32,6 +34,7 @@ class SetCommandPlugin(Plugin):
         group_command = [
             # 通用
             BotCommand("help", "帮助"),
+            BotCommand("action_log", "查询登录记录"),
             # UID 查询类
             BotCommand("stats", "玩家统计查询"),
             # Cookie 查询类
@@ -44,6 +47,7 @@ class SetCommandPlugin(Plugin):
             BotCommand("save_entry", "保存条目数据"),
             BotCommand("remove_all_entry", "删除全部条目数据"),
             BotCommand("sign_all", "全部账号重新签到"),
+            BotCommand("action_log_import_all", "全部账号导入登录记录"),
             BotCommand("send_log", "发送日志"),
             BotCommand("update", "更新"),
             BotCommand("set_command", "重设命令"),
